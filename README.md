@@ -26,3 +26,4 @@ A zero-bloat, decoupled 2-layer RGB status LED controller with a native LuCI web
 2. Run the blow given code or copy paste the whole code from custom_led_configuration.sh
    ```sh
    uclient-fetch -O /tmp/custom_led_configuration.sh https://raw.githubusercontent.com/AlphaBeastInd/JIDU_LED_CONTROL/main/custom_led_configuration.sh && sh /tmp/custom_led_configuration.sh && rm -f /tmp/custom_led_configuration.sh
+3. type "install" for installing and "uninstall" for clean uninstalling no strings attached
