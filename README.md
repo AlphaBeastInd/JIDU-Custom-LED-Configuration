@@ -27,4 +27,4 @@ A zero-bloat, kernel-timer RGB status LED controller with a native LuCI web inte
    ssh root@192.168.1.1
 2. Run the blow given code or copy paste the whole code from custom_led_configuration.sh
    ```sh
-   uclient-fetch -O /tmp/jidu-led.sh [https://raw.githubusercontent.com/AlphaBeastInd/JIDU_LED_CONTROL/main/jidu-led.sh](https://raw.githubusercontent.com/AlphaBeastInd/JIDU_LED_CONTROL/main/jidu-led.sh) && sh /tmp/jidu-led.sh && rm -f /tmp/jidu-led.sh
+   uclient-fetch -O /tmp/custom_led_configuration.sh [https://raw.githubusercontent.com/AlphaBeastInd/JIDU_LED_CONTROL/main/custom_led_configuration.sh](https://raw.githubusercontent.com/AlphaBeastInd/JIDU_LED_CONTROL/main/custom_led_configuration.sh) && sh /tmp/custom_led_configuration.sh && rm -f /tmp/custom_led_configuration.sh
