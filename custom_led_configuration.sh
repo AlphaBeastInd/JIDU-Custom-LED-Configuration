@@ -10,7 +10,7 @@ cat << 'EOF' > /tmp/custom_led_configuration.sh
 # ==============================================================================
 set -e
 
-SIG_ID="alphabeastind_custom_led_v2"
+SIG_ID="alphabeastind_custom_led_v3"
 SELF_PATH="$0"
 
 print_banner() {
@@ -43,40 +43,6 @@ restore_stock_leds() {
     done
 }
 
-cleanup_legacy_jidu() {
-    for svc in internet_led internet-led jidu-led; do
-        if [ -x "/etc/init.d/$svc" ]; then
-            "/etc/init.d/$svc" stop 2>/dev/null || true
-            "/etc/init.d/$svc" disable 2>/dev/null || true
-        fi
-    done
-    killall -9 jidu-led 2>/dev/null || true
-    rm -f /usr/bin/internet_led.sh \
-          /usr/sbin/internet-led \
-          /etc/init.d/internet_led \
-          /etc/init.d/internet-led \
-          /usr/sbin/jidu-led \
-          /etc/init.d/jidu-led \
-          /www/luci-static/resources/view/system/jidu_led.js \
-          /usr/share/luci/menu.d/luci-app-jidu-led.json \
-          /usr/share/rpcd/acl.d/luci-app-jidu-led.json \
-          /tmp/jidu_led_ping1 \
-          /tmp/jidu_led_ping2 \
-          /tmp/jidu_led_state \
-          /tmp/jidu_led_state.tmp
-
-    if [ -f /etc/sysupgrade.conf ]; then
-        sed -i '/\/usr\/sbin\/jidu-led/d' /etc/sysupgrade.conf
-        sed -i '/\/etc\/init\.d\/jidu-led/d' /etc/sysupgrade.conf
-        sed -i '/\/etc\/config\/jidu_led/d' /etc/sysupgrade.conf
-        sed -i '/jidu_led\.js/d' /etc/sysupgrade.conf
-        sed -i '/luci-app-jidu-led\.json/d' /etc/sysupgrade.conf
-    fi
-    if [ -f /etc/rc.local ]; then
-        sed -i '/# BEGIN JIDU_LED/,/# END JIDU_LED/d' /etc/rc.local
-    fi
-}
-
 do_uninstall() {
     if ! is_installed; then
         echo "Already uninstalled - Custom LED Configuration is not present on this router."
@@ -89,13 +55,11 @@ do_uninstall() {
         /etc/init.d/custom-led-configuration disable 2>/dev/null || true
     fi
     killall -9 custom-led-configuration 2>/dev/null || true
-    cleanup_legacy_jidu
 
     echo "[2/4] Removing daemon, config, CLI manager, and LuCI files..."
     rm -f /usr/sbin/custom-led-configuration \
           /etc/init.d/custom-led-configuration \
           /etc/config/custom_led_configuration \
-          /etc/config/jidu_led \
           /www/luci-static/resources/view/system/custom_led_configuration.js \
           /usr/share/luci/menu.d/luci-app-custom-led-configuration.json \
           /usr/share/rpcd/acl.d/luci-app-custom-led-configuration.json \
@@ -127,20 +91,14 @@ do_uninstall() {
 }
 
 do_install() {
-    echo "[1/6] Stopping existing service and cleaning up legacy LED scripts..."
+    echo "[1/6] Stopping any running custom-led-configuration instance..."
     if [ -x /etc/init.d/custom-led-configuration ]; then
         /etc/init.d/custom-led-configuration stop 2>/dev/null || true
     fi
     killall -9 custom-led-configuration 2>/dev/null || true
-    cleanup_legacy_jidu
     rm -f /tmp/custom_led_state /tmp/custom_led_state.tmp
 
     echo "[2/6] Configuring /etc/config/custom_led_configuration..."
-    if [ ! -f /etc/config/custom_led_configuration ] && [ -f /etc/config/jidu_led ]; then
-        cp -f /etc/config/jidu_led /etc/config/custom_led_configuration
-    fi
-    rm -f /etc/config/jidu_led
-
     if [ ! -f /etc/config/custom_led_configuration ]; then
         cat << 'CFG' > /etc/config/custom_led_configuration
 config global 'settings'
@@ -152,7 +110,7 @@ config global 'settings'
     option ping_target1 '165.21.83.88'
     option ping_en2 '1'
     option ping_target2 '119.73.128.1'
-    option signature 'alphabeastind_custom_led_v2'
+    option signature 'alphabeastind_custom_led_v3'
 
 config state 'overheat'
     option color 'violet'
@@ -192,52 +150,6 @@ config state 'adguard'
     option mode 'blink'
 CFG
     else
-        OLD_NM=$(uci -q get custom_led_configuration.settings.night_mode || echo "")
-        OLD_NS=$(uci -q get custom_led_configuration.settings.night_start || echo "")
-        OLD_NE=$(uci -q get custom_led_configuration.settings.night_end || echo "")
-
-        if [ -n "$OLD_NM" ]; then
-            uci set custom_led_configuration.night='state'
-            if [ "$OLD_NM" = "1" ]; then
-                uci set custom_led_configuration.night.color='on'
-            else
-                uci set custom_led_configuration.night.color='off'
-            fi
-            uci set custom_led_configuration.night.start_hour="${OLD_NS:-23}"
-            uci set custom_led_configuration.night.end_hour="${OLD_NE:-6}"
-            uci delete custom_led_configuration.settings.night_mode 2>/dev/null || true
-            uci delete custom_led_configuration.settings.night_start 2>/dev/null || true
-            uci delete custom_led_configuration.settings.night_end 2>/dev/null || true
-        fi
-
-        if ! uci -q get custom_led_configuration.night >/dev/null 2>&1; then
-            uci set custom_led_configuration.night='state'
-            uci set custom_led_configuration.night.color='off'
-            uci set custom_led_configuration.night.start_hour='23'
-            uci set custom_led_configuration.night.end_hour='6'
-        else
-            CUR_NIGHT_COL=$(uci -q get custom_led_configuration.night.color || echo "off")
-            [ "$CUR_NIGHT_COL" = "dim" ] && uci set custom_led_configuration.night.color='on'
-            MIG_START=$(uci -q get custom_led_configuration.night.start_hour || uci -q get custom_led_configuration.night.mode || echo "23")
-            MIG_END=$(uci -q get custom_led_configuration.night.end_hour || uci -q get custom_led_configuration.night.on_ms || echo "6")
-            case "$MIG_START" in ''|*[!0-9]*) MIG_START=23 ;; esac
-            case "$MIG_END" in ''|*[!0-9]*) MIG_END=6 ;; esac
-            [ "$MIG_START" -gt 23 ] && MIG_START=23
-            [ "$MIG_END" -gt 23 ] && MIG_END=6
-            uci set custom_led_configuration.night.start_hour="$MIG_START"
-            uci set custom_led_configuration.night.end_hour="$MIG_END"
-            uci delete custom_led_configuration.night.mode 2>/dev/null || true
-        fi
-
-        [ -z "$(uci -q get custom_led_configuration.settings.ping_en1 || echo '')" ] && uci set custom_led_configuration.settings.ping_en1='1'
-        [ -z "$(uci -q get custom_led_configuration.settings.ping_en2 || echo '')" ] && uci set custom_led_configuration.settings.ping_en2='1'
-
-        for st in overheat night unplugged no_internet high_ping vpn_online lan_online usb_online adguard; do
-            uci delete "custom_led_configuration.${st}.on_ms" 2>/dev/null || true
-            uci delete "custom_led_configuration.${st}.off_ms" 2>/dev/null || true
-            uci delete "custom_led_configuration.${st}.brightness" 2>/dev/null || true
-        done
-
         uci set custom_led_configuration.settings.signature="$SIG_ID"
         uci commit custom_led_configuration
     fi
