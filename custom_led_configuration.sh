@@ -1,7 +1,7 @@
-cat << 'EOF' > /tmp/jidu-led.sh
+cat << 'EOF' > /tmp/custom_led_configuration.sh
 #!/bin/sh
 # ==============================================================================
-# JIDU LED Control for OpenWrt (Jio AirFiber AX6000 / JIDU6J11 / 6111 / 6401)
+# Custom LED Configuration for OpenWrt (Jio AirFiber AX6000 / JIDU6J11 / 6111 / 6401)
 # Author: AlphaBeastInd (https://github.com/AlphaBeastInd/JIDU_LED_CONTROL)
 # License: GNU GPL v3.0
 # Credits & Inspiration:
@@ -10,23 +10,25 @@ cat << 'EOF' > /tmp/jidu-led.sh
 # ==============================================================================
 set -e
 
-SIG_ID="alphabeastind_jidu_led_v4"
+SIG_ID="alphabeastind_custom_led_v2"
+SELF_PATH="$0"
 
 print_banner() {
     echo "================================================================"
-    echo "  JIDU LED Control for OpenWrt  |  by AlphaBeastInd"
+    echo "  Custom LED Configuration for OpenWrt  |  by AlphaBeastInd"
     echo "  Repo: https://github.com/AlphaBeastInd/JIDU_LED_CONTROL"
     echo "  Credits: u/dapotatopapi & RandomDelta6"
     echo "================================================================"
 }
 
 is_installed() {
-    [ -f /usr/sbin/jidu-led ] || \
-    [ -f /etc/init.d/jidu-led ] || \
-    [ -f /etc/config/jidu_led ] || \
-    [ -f /www/luci-static/resources/view/system/jidu_led.js ] || \
-    [ -f /usr/share/luci/menu.d/luci-app-jidu-led.json ] || \
-    [ -f /usr/share/rpcd/acl.d/luci-app-jidu-led.json ]
+    [ -f /usr/bin/custom_led_configuration.sh ] || \
+    [ -f /usr/sbin/custom-led-configuration ] || \
+    [ -f /etc/init.d/custom-led-configuration ] || \
+    [ -f /etc/config/custom_led_configuration ] || \
+    [ -f /www/luci-static/resources/view/system/custom_led_configuration.js ] || \
+    [ -f /usr/share/luci/menu.d/luci-app-custom-led-configuration.json ] || \
+    [ -f /usr/share/rpcd/acl.d/luci-app-custom-led-configuration.json ]
 }
 
 restore_stock_leds() {
@@ -41,23 +43,20 @@ restore_stock_leds() {
     done
 }
 
-do_uninstall() {
-    if ! is_installed; then
-        echo "Already uninstalled - JIDU LED Control is not present on this router."
-        exit 0
-    fi
-
-    echo "[1/4] Stopping and disabling jidu-led service..."
-    if [ -x /etc/init.d/jidu-led ]; then
-        /etc/init.d/jidu-led stop 2>/dev/null || true
-        /etc/init.d/jidu-led disable 2>/dev/null || true
-    fi
+cleanup_legacy_jidu() {
+    for svc in internet_led internet-led jidu-led; do
+        if [ -x "/etc/init.d/$svc" ]; then
+            "/etc/init.d/$svc" stop 2>/dev/null || true
+            "/etc/init.d/$svc" disable 2>/dev/null || true
+        fi
+    done
     killall -9 jidu-led 2>/dev/null || true
-
-    echo "[2/4] Removing daemon, config, and LuCI files..."
-    rm -f /usr/sbin/jidu-led \
+    rm -f /usr/bin/internet_led.sh \
+          /usr/sbin/internet-led \
+          /etc/init.d/internet_led \
+          /etc/init.d/internet-led \
+          /usr/sbin/jidu-led \
           /etc/init.d/jidu-led \
-          /etc/config/jidu_led \
           /www/luci-static/resources/view/system/jidu_led.js \
           /usr/share/luci/menu.d/luci-app-jidu-led.json \
           /usr/share/rpcd/acl.d/luci-app-jidu-led.json \
@@ -66,10 +65,9 @@ do_uninstall() {
           /tmp/jidu_led_state \
           /tmp/jidu_led_state.tmp
 
-    echo "[3/4] Cleaning sysupgrade persistence and rc.local..."
     if [ -f /etc/sysupgrade.conf ]; then
         sed -i '/\/usr\/sbin\/jidu-led/d' /etc/sysupgrade.conf
-        sed -i '/\/etc\/init.d\/jidu-led/d' /etc/sysupgrade.conf
+        sed -i '/\/etc\/init\.d\/jidu-led/d' /etc/sysupgrade.conf
         sed -i '/\/etc\/config\/jidu_led/d' /etc/sysupgrade.conf
         sed -i '/jidu_led\.js/d' /etc/sysupgrade.conf
         sed -i '/luci-app-jidu-led\.json/d' /etc/sysupgrade.conf
@@ -77,29 +75,74 @@ do_uninstall() {
     if [ -f /etc/rc.local ]; then
         sed -i '/# BEGIN JIDU_LED/,/# END JIDU_LED/d' /etc/rc.local
     fi
+}
+
+do_uninstall() {
+    if ! is_installed; then
+        echo "Already uninstalled - Custom LED Configuration is not present on this router."
+        exit 0
+    fi
+
+    echo "[1/4] Stopping and disabling custom-led-configuration service..."
+    if [ -x /etc/init.d/custom-led-configuration ]; then
+        /etc/init.d/custom-led-configuration stop 2>/dev/null || true
+        /etc/init.d/custom-led-configuration disable 2>/dev/null || true
+    fi
+    killall -9 custom-led-configuration 2>/dev/null || true
+    cleanup_legacy_jidu
+
+    echo "[2/4] Removing daemon, config, CLI manager, and LuCI files..."
+    rm -f /usr/sbin/custom-led-configuration \
+          /etc/init.d/custom-led-configuration \
+          /etc/config/custom_led_configuration \
+          /etc/config/jidu_led \
+          /www/luci-static/resources/view/system/custom_led_configuration.js \
+          /usr/share/luci/menu.d/luci-app-custom-led-configuration.json \
+          /usr/share/rpcd/acl.d/luci-app-custom-led-configuration.json \
+          /tmp/custom_led_ping1 \
+          /tmp/custom_led_ping2 \
+          /tmp/custom_led_state \
+          /tmp/custom_led_state.tmp
+
+    echo "[3/4] Cleaning sysupgrade persistence and rc.local..."
+    if [ -f /etc/sysupgrade.conf ]; then
+        sed -i '/\/usr\/bin\/custom_led_configuration\.sh/d' /etc/sysupgrade.conf
+        sed -i '/\/usr\/sbin\/custom-led-configuration/d' /etc/sysupgrade.conf
+        sed -i '/\/etc\/init\.d\/custom-led-configuration/d' /etc/sysupgrade.conf
+        sed -i '/\/etc\/config\/custom_led_configuration/d' /etc/sysupgrade.conf
+        sed -i '/custom_led_configuration\.js/d' /etc/sysupgrade.conf
+        sed -i '/luci-app-custom-led-configuration\.json/d' /etc/sysupgrade.conf
+    fi
+    if [ -f /etc/rc.local ]; then
+        sed -i '/# BEGIN CUSTOM_LED_CONFIGURATION/,/# END CUSTOM_LED_CONFIGURATION/d' /etc/rc.local
+    fi
 
     echo "[4/4] Resetting hardware LEDs and refreshing LuCI..."
     restore_stock_leds
+    rm -f /usr/bin/custom_led_configuration.sh
     rm -rf /tmp/luci-indexcache /tmp/luci-modulecache
     /etc/init.d/rpcd restart 2>/dev/null || true
 
-    echo "Uninstalled completely! All JIDU LED Control files have been removed."
+    echo "Uninstalled completely! All Custom LED Configuration files have been removed."
 }
 
 do_install() {
-    echo "[1/6] Cleaning up any legacy LED scripts..."
-    for svc in internet_led internet-led jidu-led; do
-        if [ -x "/etc/init.d/$svc" ]; then
-            "/etc/init.d/$svc" stop 2>/dev/null || true
-            [ "$svc" != "jidu-led" ] && "/etc/init.d/$svc" disable 2>/dev/null || true
-        fi
-    done
-    killall -9 jidu-led 2>/dev/null || true
-    rm -f /usr/bin/internet_led.sh /usr/sbin/internet-led /etc/init.d/internet_led /etc/init.d/internet-led
+    echo "[1/6] Stopping existing service and cleaning up legacy LED scripts..."
+    if [ -x /etc/init.d/custom-led-configuration ]; then
+        /etc/init.d/custom-led-configuration stop 2>/dev/null || true
+    fi
+    killall -9 custom-led-configuration 2>/dev/null || true
+    cleanup_legacy_jidu
+    rm -f /tmp/custom_led_state /tmp/custom_led_state.tmp
 
-    echo "[2/6] Configuring /etc/config/jidu_led..."
-    if [ ! -f /etc/config/jidu_led ]; then
-        cat << 'CFG' > /etc/config/jidu_led
+    echo "[2/6] Configuring /etc/config/custom_led_configuration..."
+    if [ ! -f /etc/config/custom_led_configuration ] && [ -f /etc/config/jidu_led ]; then
+        cp -f /etc/config/jidu_led /etc/config/custom_led_configuration
+    fi
+    rm -f /etc/config/jidu_led
+
+    if [ ! -f /etc/config/custom_led_configuration ]; then
+        cat << 'CFG' > /etc/config/custom_led_configuration
 config global 'settings'
     option enabled '1'
     option overheat_override '1'
@@ -109,103 +152,101 @@ config global 'settings'
     option ping_target1 '165.21.83.88'
     option ping_en2 '1'
     option ping_target2 '119.73.128.1'
-    option signature 'alphabeastind_jidu_led_v4'
+    option signature 'alphabeastind_custom_led_v2'
 
 config state 'overheat'
     option color 'violet'
     option mode 'blink'
-    option on_ms '400'
-    option off_ms '400'
 
 config state 'night'
     option color 'off'
-    option mode '23'
-    option on_ms '6'
-    option off_ms '800'
+    option start_hour '23'
+    option end_hour '6'
 
 config state 'unplugged'
     option color 'red'
     option mode 'solid'
-    option on_ms '800'
-    option off_ms '800'
 
 config state 'no_internet'
     option color 'red'
     option mode 'blink'
-    option on_ms '800'
-    option off_ms '800'
 
 config state 'high_ping'
     option color 'yellow'
     option mode 'blink'
-    option on_ms '800'
-    option off_ms '800'
 
 config state 'vpn_online'
     option color 'cyan'
     option mode 'solid'
-    option on_ms '800'
-    option off_ms '800'
 
 config state 'lan_online'
     option color 'green'
     option mode 'solid'
-    option on_ms '800'
-    option off_ms '800'
 
 config state 'usb_online'
     option color 'blue'
     option mode 'solid'
-    option on_ms '800'
-    option off_ms '800'
 
 config state 'adguard'
     option color 'blue'
     option mode 'blink'
-    option on_ms '400'
-    option off_ms '9600'
 CFG
     else
-        OLD_NM=$(uci -q get jidu_led.settings.night_mode || echo "")
-        OLD_NS=$(uci -q get jidu_led.settings.night_start || echo "23")
-        OLD_NE=$(uci -q get jidu_led.settings.night_end || echo "6")
+        OLD_NM=$(uci -q get custom_led_configuration.settings.night_mode || echo "")
+        OLD_NS=$(uci -q get custom_led_configuration.settings.night_start || echo "")
+        OLD_NE=$(uci -q get custom_led_configuration.settings.night_end || echo "")
+
         if [ -n "$OLD_NM" ]; then
-            uci set jidu_led.night='state'
+            uci set custom_led_configuration.night='state'
             if [ "$OLD_NM" = "1" ]; then
-                uci set jidu_led.night.color='on'
+                uci set custom_led_configuration.night.color='on'
             else
-                uci set jidu_led.night.color='off'
+                uci set custom_led_configuration.night.color='off'
             fi
-            uci set jidu_led.night.mode="$OLD_NS"
-            uci set jidu_led.night.on_ms="$OLD_NE"
-            uci set jidu_led.night.off_ms='800'
-            uci delete jidu_led.settings.night_mode 2>/dev/null || true
-            uci delete jidu_led.settings.night_start 2>/dev/null || true
-            uci delete jidu_led.settings.night_end 2>/dev/null || true
+            uci set custom_led_configuration.night.start_hour="${OLD_NS:-23}"
+            uci set custom_led_configuration.night.end_hour="${OLD_NE:-6}"
+            uci delete custom_led_configuration.settings.night_mode 2>/dev/null || true
+            uci delete custom_led_configuration.settings.night_start 2>/dev/null || true
+            uci delete custom_led_configuration.settings.night_end 2>/dev/null || true
         fi
-        if ! uci -q get jidu_led.night >/dev/null 2>&1; then
-            uci set jidu_led.night='state'
-            uci set jidu_led.night.color='off'
-            uci set jidu_led.night.mode='23'
-            uci set jidu_led.night.on_ms='6'
-            uci set jidu_led.night.off_ms='800'
+
+        if ! uci -q get custom_led_configuration.night >/dev/null 2>&1; then
+            uci set custom_led_configuration.night='state'
+            uci set custom_led_configuration.night.color='off'
+            uci set custom_led_configuration.night.start_hour='23'
+            uci set custom_led_configuration.night.end_hour='6'
+        else
+            CUR_NIGHT_COL=$(uci -q get custom_led_configuration.night.color || echo "off")
+            [ "$CUR_NIGHT_COL" = "dim" ] && uci set custom_led_configuration.night.color='on'
+            MIG_START=$(uci -q get custom_led_configuration.night.start_hour || uci -q get custom_led_configuration.night.mode || echo "23")
+            MIG_END=$(uci -q get custom_led_configuration.night.end_hour || uci -q get custom_led_configuration.night.on_ms || echo "6")
+            case "$MIG_START" in ''|*[!0-9]*) MIG_START=23 ;; esac
+            case "$MIG_END" in ''|*[!0-9]*) MIG_END=6 ;; esac
+            [ "$MIG_START" -gt 23 ] && MIG_START=23
+            [ "$MIG_END" -gt 23 ] && MIG_END=6
+            uci set custom_led_configuration.night.start_hour="$MIG_START"
+            uci set custom_led_configuration.night.end_hour="$MIG_END"
+            uci delete custom_led_configuration.night.mode 2>/dev/null || true
         fi
-        CUR_NIGHT_COL=$(uci -q get jidu_led.night.color || echo "off")
-        [ "$CUR_NIGHT_COL" = "dim" ] && uci set jidu_led.night.color='on'
-        [ -z "$(uci -q get jidu_led.settings.ping_en1 || echo '')" ] && uci set jidu_led.settings.ping_en1='1'
-        [ -z "$(uci -q get jidu_led.settings.ping_en2 || echo '')" ] && uci set jidu_led.settings.ping_en2='1'
+
+        [ -z "$(uci -q get custom_led_configuration.settings.ping_en1 || echo '')" ] && uci set custom_led_configuration.settings.ping_en1='1'
+        [ -z "$(uci -q get custom_led_configuration.settings.ping_en2 || echo '')" ] && uci set custom_led_configuration.settings.ping_en2='1'
+
         for st in overheat night unplugged no_internet high_ping vpn_online lan_online usb_online adguard; do
-            uci delete "jidu_led.${st}.brightness" 2>/dev/null || true
+            uci delete "custom_led_configuration.${st}.on_ms" 2>/dev/null || true
+            uci delete "custom_led_configuration.${st}.off_ms" 2>/dev/null || true
+            uci delete "custom_led_configuration.${st}.brightness" 2>/dev/null || true
         done
-        uci set jidu_led.settings.signature="$SIG_ID"
-        uci commit jidu_led
+
+        uci set custom_led_configuration.settings.signature="$SIG_ID"
+        uci commit custom_led_configuration
     fi
 
-    echo "[3/6] Installing decoupled real-time LED daemon /usr/sbin/jidu-led..."
-    cat << 'DAEMON' > /usr/sbin/jidu-led
+    echo "[3/6] Installing low-CPU zero-flash-write daemon /usr/sbin/custom-led-configuration..."
+    cat << 'DAEMON' > /usr/sbin/custom-led-configuration
 #!/bin/sh
-# JIDU LED Control Daemon (Decoupled Real-Time 2-Layer Engine) | Author: AlphaBeastInd
-# https://github.com/AlphaBeastInd/JIDU_LED_CONTROL
+# Custom LED Configuration Daemon (Low-CPU, Zero-Flash-Write 2-Layer Engine)
+# Author: AlphaBeastInd (https://github.com/AlphaBeastInd/JIDU_LED_CONTROL)
 
 find_led_dir() {
     col="$1"
@@ -237,26 +278,18 @@ RED_DIR=$(find_led_dir red)
 GREEN_DIR=$(find_led_dir green)
 BLUE_DIR=$(find_led_dir blue)
 
-R_MAX=$(cat "$RED_DIR/max_brightness" 2>/dev/null || echo 255)
-G_MAX=$(cat "$GREEN_DIR/max_brightness" 2>/dev/null || echo 255)
-B_MAX=$(cat "$BLUE_DIR/max_brightness" 2>/dev/null || echo 255)
+R_MAX=255
+G_MAX=255
+B_MAX=255
+[ -r "$RED_DIR/max_brightness" ] && read -r R_MAX < "$RED_DIR/max_brightness" 2>/dev/null || true
+[ -r "$GREEN_DIR/max_brightness" ] && read -r G_MAX < "$GREEN_DIR/max_brightness" 2>/dev/null || true
+[ -r "$BLUE_DIR/max_brightness" ] && read -r B_MAX < "$BLUE_DIR/max_brightness" 2>/dev/null || true
 
-PING1_FILE="/tmp/jidu_led_ping1"
-PING2_FILE="/tmp/jidu_led_ping2"
-STATE_FILE="/tmp/jidu_led_state"
-BUFFER_SEC="0.18"
+PING1_FILE="/tmp/custom_led_ping1"
+PING2_FILE="/tmp/custom_led_ping2"
+STATE_FILE="/tmp/custom_led_state"
 MAIN_PID="$$"
-
-ms_to_sec() {
-    ms="$1"
-    [ -z "$ms" ] && ms=800
-    [ "$ms" -lt 50 ] && ms=50
-    printf '%d.%03d' $((ms / 1000)) $((ms % 1000))
-}
-
-min_ms() {
-    [ "$1" -lt "$2" ] && echo "$1" || echo "$2"
-}
+LAST_HW_COL=""
 
 set_raw_solid() {
     [ -d "$RED_DIR" ] && { echo "none" > "$RED_DIR/trigger" 2>/dev/null; echo "$1" > "$RED_DIR/brightness" 2>/dev/null; }
@@ -265,6 +298,7 @@ set_raw_solid() {
 }
 
 apply_color_solid() {
+    [ "$1" = "$LAST_HW_COL" ] && return 0
     case "$1" in
         red)    set_raw_solid "$R_MAX" 0 0 ;;
         green)  set_raw_solid 0 "$G_MAX" 0 ;;
@@ -275,57 +309,75 @@ apply_color_solid() {
         white)  set_raw_solid "$R_MAX" "$G_MAX" "$B_MAX" ;;
         *)      set_raw_solid 0 0 0 ;;
     esac
+    LAST_HW_COL="$1"
 }
 
-blackout_buffer() {
-    apply_color_solid "off"
-    sleep "$BUFFER_SEC"
-}
-
-try_hw_timer() {
-    ch_dir="$1"
-    on_ms="$2"
-    off_ms="$3"
-    [ -d "$ch_dir" ] || return 1
-    set_raw_solid 0 0 0
-    echo "timer" > "$ch_dir/trigger" 2>/dev/null || return 1
-    if [ -f "$ch_dir/delay_on" ] && [ -f "$ch_dir/delay_off" ]; then
-        echo "$on_ms" > "$ch_dir/delay_on" 2>/dev/null
-        echo "$off_ms" > "$ch_dir/delay_off" 2>/dev/null
-        return 0
+render_base_for_sec() {
+    b_col="$1"
+    b_mod="$2"
+    secs="$3"
+    if [ "$b_col" = "off" ] || [ "$b_mod" = "solid" ]; then
+        apply_color_solid "$b_col"
+        sleep "$secs"
+    else
+        # Rapid 1s On / 1s Off blink for Layer 1 states (e.g., No Internet)
+        el=0
+        while [ "$el" -lt "$secs" ]; do
+            [ "$RELOAD_CFG" -eq 1 ] && break
+            apply_color_solid "$b_col"
+            sleep 1
+            el=$((el + 1))
+            [ "$el" -ge "$secs" ] || [ "$RELOAD_CFG" -eq 1 ] && break
+            apply_color_solid "off"
+            sleep 1
+            el=$((el + 1))
+        done
     fi
-    return 1
-}
-
-run_sw_blink_window() {
-    color="$1"
-    on_ms="$2"
-    off_ms="$3"
-    win_ms="$4"
-    on_s=$(ms_to_sec "$on_ms")
-    off_s=$(ms_to_sec "$off_ms")
-    step_ms=$((on_ms + off_ms))
-    [ "$step_ms" -lt 100 ] && step_ms=100
-    done_ms=0
-    while [ "$done_ms" -lt "$win_ms" ]; do
-        apply_color_solid "$color"
-        sleep "$on_s"
-        apply_color_solid "off"
-        sleep "$off_s"
-        done_ms=$((done_ms + step_ms))
-    done
 }
 
 # ----------------------------------------------------------------------
-# BACKGROUND PROBE WORKER (Runs all network/sensor checks asynchronously)
+# BACKGROUND PROBE WORKER (RAM-only /tmp state, cached UCI, low fork rate)
 # ----------------------------------------------------------------------
 probe_worker() {
+    P_RELOAD=1
+    P_CYCLE=0
+    AG_NEXT_CHK=0
+    P_AG_OFF=0
+    LAST_STATE_LINE=""
+
+    trap 'P_RELOAD=1; AG_NEXT_CHK=0' HUP
+
+    p_load_config() {
+        P_EN=$(uci -q get custom_led_configuration.settings.enabled || echo 1)
+        P_OVH_TEMP=$(uci -q get custom_led_configuration.settings.overheat_temp || echo 80)
+        P_PING_LIM=$(uci -q get custom_led_configuration.settings.ping_limit || echo 95)
+        P_EN1=$(uci -q get custom_led_configuration.settings.ping_en1 || echo 1)
+        P_T1=$(uci -q get custom_led_configuration.settings.ping_target1 || echo "")
+        P_EN2=$(uci -q get custom_led_configuration.settings.ping_en2 || echo 1)
+        P_T2=$(uci -q get custom_led_configuration.settings.ping_target2 || echo "")
+        P_AG_COL=$(uci -q get custom_led_configuration.adguard.color || echo off)
+        P_WAN_IF=$(uci -q get network.wan.device || uci -q get network.wan.ifname || echo "")
+
+        P_T1_ACTIVE=0
+        [ "$P_EN1" = "1" ] && [ -n "$P_T1" ] && [ "$P_T1" != "0" ] && P_T1_ACTIVE=1
+
+        P_T2_ACTIVE=0
+        [ "$P_EN2" = "1" ] && [ -n "$P_T2" ] && [ "$P_T2" != "0" ] && P_T2_ACTIVE=1
+
+        [ "$P_T1_ACTIVE" -eq 0 ] && echo "Disabled" > "$PING1_FILE"
+        [ "$P_T2_ACTIVE" -eq 0 ] && echo "Disabled" > "$PING2_FILE"
+
+        P_RELOAD=0
+    }
+
     p_check_links() {
         P_WIRED=0
-        WAN_IF=$(uci -q get network.wan.device || uci -q get network.wan.ifname || echo "")
-        for iface in $WAN_IF wan eth0 eth1 lan1 lan2 lan3 lan4; do
+        for iface in $P_WAN_IF wan eth0 eth1 lan1 lan2 lan3 lan4; do
             [ -z "$iface" ] && continue
-            if [ "$(cat "/sys/class/net/$iface/carrier" 2>/dev/null)" = "1" ]; then
+            [ -r "/sys/class/net/$iface/carrier" ] || continue
+            c=""
+            read -r c < "/sys/class/net/$iface/carrier" 2>/dev/null || true
+            if [ "$c" = "1" ]; then
                 P_WIRED=1
                 break
             fi
@@ -336,7 +388,10 @@ probe_worker() {
                 case "$iface" in
                     lo|wlan*|phy*|br-*|tailscale*|wg*|usb*|rndis*|wwan*|sit*|gre*|ip6tnl*) continue ;;
                 esac
-                if [ "$(cat "$netdir/carrier" 2>/dev/null)" = "1" ]; then
+                [ -r "$netdir/carrier" ] || continue
+                c=""
+                read -r c < "$netdir/carrier" 2>/dev/null || true
+                if [ "$c" = "1" ]; then
                     P_WIRED=1
                     break
                 fi
@@ -344,22 +399,19 @@ probe_worker() {
         fi
         P_USB=0
         for uif in usb0 rndis0; do
-            if [ "$(cat "/sys/class/net/$uif/carrier" 2>/dev/null)" = "1" ]; then
+            [ -r "/sys/class/net/$uif/carrier" ] || continue
+            c=""
+            read -r c < "/sys/class/net/$uif/carrier" 2>/dev/null || true
+            if [ "$c" = "1" ]; then
                 P_USB=1
                 break
             fi
         done
     }
 
-    p_probe_host() {
-        en="$1"
-        host="$2"
-        out_f="$3"
-        if [ "$en" != "1" ] || [ -z "$host" ] || [ "$host" = "0" ]; then
-            echo "Disabled" > "$out_f"
-            echo "DISABLED"
-            return
-        fi
+    p_ping_once() {
+        host="$1"
+        out_f="$2"
         now=$(date +%H:%M:%S)
         out=$(ping -c 1 -W 2 "$host" 2>/dev/null || true)
         rtt_full=$(printf '%s\n' "$out" | sed -n 's/.*time=\([0-9.]*\).*/\1/p' | head -n 1)
@@ -375,113 +427,152 @@ probe_worker() {
     }
 
     while kill -0 "$MAIN_PID" 2>/dev/null; do
-        P_EN=$(uci -q get jidu_led.settings.enabled || echo 1)
+        [ "$P_RELOAD" -eq 1 ] && p_load_config
+
         if [ "$P_EN" != "1" ]; then
-            sleep 2
+            sleep 5
             continue
         fi
 
-        P_OVH_TEMP=$(uci -q get jidu_led.settings.overheat_temp || echo 80)
-        P_PING_LIM=$(uci -q get jidu_led.settings.ping_limit || echo 95)
-        P_EN1=$(uci -q get jidu_led.settings.ping_en1 || echo 1)
-        P_T1=$(uci -q get jidu_led.settings.ping_target1 || echo "")
-        P_EN2=$(uci -q get jidu_led.settings.ping_en2 || echo 1)
-        P_T2=$(uci -q get jidu_led.settings.ping_target2 || echo "")
-
-        # 1. Thermal check
+        # 1. Zero-fork thermal check
         P_OVH=0
         max_t=0
         for z in /sys/class/thermal/thermal_zone*/temp; do
             [ -r "$z" ] || continue
-            t=$(cat "$z" 2>/dev/null)
+            t=""
+            read -r t < "$z" 2>/dev/null || true
             case "$t" in ''|*[!0-9]*) continue ;; esac
             [ "$t" -gt 1000 ] && t=$((t / 1000))
             [ "$t" -gt "$max_t" ] && max_t="$t"
         done
         [ "$max_t" -ge "$P_OVH_TEMP" ] && P_OVH=1
 
-        # 2. Link & Internet check
+        # 2. Zero-fork link check + merged single-ping internet & latency probe
         p_check_links
         P_ONLINE=0
         P_BASE="unplugged"
         P_HIGH_PING=0
-        P_AG_UP=0
 
         if [ "$P_WIRED" -eq 0 ] && [ "$P_USB" -eq 0 ]; then
             P_BASE="unplugged"
-            echo "Offline (unplugged)" > "$PING1_FILE"
-            echo "Offline (unplugged)" > "$PING2_FILE"
-        elif ! { ping -c 1 -W 1 1.1.1.1 >/dev/null 2>&1 || ping -c 1 -W 1 8.8.8.8 >/dev/null 2>&1; }; then
-            P_BASE="no_internet"
-            echo "Offline (no internet)" > "$PING1_FILE"
-            echo "Offline (no internet)" > "$PING2_FILE"
+            [ "$P_T1_ACTIVE" -eq 1 ] && echo "Offline (unplugged)" > "$PING1_FILE"
+            [ "$P_T2_ACTIVE" -eq 1 ] && echo "Offline (unplugged)" > "$PING2_FILE"
         else
-            P_ONLINE=1
-            if [ "$P_USB" -eq 1 ] && { [ "$P_WIRED" -eq 0 ] || ip route get 1.1.1.1 2>/dev/null | grep -Eq 'dev (usb0|rndis0)'; }; then
-                P_BASE="usb_online"
-            elif ip -4 addr show dev tailscale0 2>/dev/null | grep -q 'inet ' || ip -4 addr show type wireguard 2>/dev/null | grep -q 'inet '; then
-                P_BASE="vpn_online"
-            else
-                P_BASE="lan_online"
+            r1="DISABLED"
+            r2="DISABLED"
+
+            if [ "$P_T1_ACTIVE" -eq 1 ]; then
+                r1=$(p_ping_once "$P_T1" "$PING1_FILE")
+                if [ "$r1" != "TIMEOUT" ]; then
+                    P_ONLINE=1
+                    [ "$r1" -gt "$P_PING_LIM" ] && P_HIGH_PING=1
+                    if [ "$P_T2_ACTIVE" -eq 1 ] && [ $((P_CYCLE % 6)) -eq 0 ]; then
+                        p_ping_once "$P_T2" "$PING2_FILE" >/dev/null
+                    fi
+                fi
             fi
 
-            # 3. Latency check (Primary first, fallback to Backup; both disabled => off)
-            r1=$(p_probe_host "$P_EN1" "$P_T1" "$PING1_FILE")
-            r2=$(p_probe_host "$P_EN2" "$P_T2" "$PING2_FILE")
-
-            if [ "$r1" = "DISABLED" ] && [ "$r2" = "DISABLED" ]; then
-                P_HIGH_PING=0
-            elif [ "$r1" != "DISABLED" ] && [ "$r1" != "TIMEOUT" ]; then
-                [ "$r1" -gt "$P_PING_LIM" ] && P_HIGH_PING=1
-            elif [ "$r2" != "DISABLED" ] && [ "$r2" != "TIMEOUT" ]; then
-                [ "$r2" -gt "$P_PING_LIM" ] && P_HIGH_PING=1
-            else
-                P_HIGH_PING=1
+            if [ "$P_ONLINE" -eq 0 ] && [ "$P_T2_ACTIVE" -eq 1 ]; then
+                r2=$(p_ping_once "$P_T2" "$PING2_FILE")
+                if [ "$r2" != "TIMEOUT" ]; then
+                    P_ONLINE=1
+                    [ "$r2" -gt "$P_PING_LIM" ] && P_HIGH_PING=1
+                fi
             fi
 
-            # 4. AdGuard process check
-            if pidof AdGuardHome >/dev/null 2>&1 || pgrep -f AdGuardHome >/dev/null 2>&1; then
-                P_AG_UP=1
+            if [ "$P_ONLINE" -eq 0 ]; then
+                if ping -c 1 -W 1 1.1.1.1 >/dev/null 2>&1 || ping -c 1 -W 1 8.8.8.8 >/dev/null 2>&1; then
+                    P_ONLINE=1
+                    if [ "$P_T1_ACTIVE" -eq 1 ] || [ "$P_T2_ACTIVE" -eq 1 ]; then
+                        P_HIGH_PING=1
+                    fi
+                else
+                    P_BASE="no_internet"
+                    [ "$P_T1_ACTIVE" -eq 1 ] && echo "Offline (no internet)" > "$PING1_FILE"
+                    [ "$P_T2_ACTIVE" -eq 1 ] && echo "Offline (no internet)" > "$PING2_FILE"
+                fi
+            fi
+
+            if [ "$P_ONLINE" -eq 1 ]; then
+                if [ "$P_USB" -eq 1 ] && { [ "$P_WIRED" -eq 0 ] || ip route get 1.1.1.1 2>/dev/null | grep -Eq 'dev (usb0|rndis0)'; }; then
+                    P_BASE="usb_online"
+                elif ip -4 addr show dev tailscale0 2>/dev/null | grep -q 'inet ' || ip -4 addr show type wireguard 2>/dev/null | grep -q 'inet '; then
+                    P_BASE="vpn_online"
+                else
+                    P_BASE="lan_online"
+                fi
             fi
         fi
 
-        cat << STATE > "${STATE_FILE}.tmp"
+        # 3. AdGuard Off fault-only check (every 30 min when healthy, every 15s when alerting)
+        if [ "$P_AG_COL" = "off" ]; then
+            P_AG_OFF=0
+        else
+            now_up=""
+            read -r now_up _ < /proc/uptime 2>/dev/null || true
+            now_sec="${now_up%%.*}"
+            [ -z "$now_sec" ] && now_sec=0
+            if [ "$now_sec" -ge "$AG_NEXT_CHK" ]; then
+                if [ -x /etc/init.d/AdGuardHome ] || [ -x /usr/bin/AdGuardHome ] || command -v AdGuardHome >/dev/null 2>&1; then
+                    if pidof AdGuardHome >/dev/null 2>&1; then
+                        P_AG_OFF=0
+                        AG_NEXT_CHK=$((now_sec + 1800))
+                    else
+                        P_AG_OFF=1
+                        AG_NEXT_CHK=$((now_sec + 15))
+                    fi
+                else
+                    P_AG_OFF=0
+                    AG_NEXT_CHK=$((now_sec + 1800))
+                fi
+            fi
+        fi
+
+        NEW_LINE="${P_ONLINE}|${P_BASE}|${P_OVH}|${P_HIGH_PING}|${P_AG_OFF}"
+        if [ "$NEW_LINE" != "$LAST_STATE_LINE" ]; then
+            cat << STATE > "${STATE_FILE}.tmp"
 PROBE_ONLINE=$P_ONLINE
 PROBE_BASE="$P_BASE"
 PROBE_OVH=$P_OVH
 PROBE_HIGH_PING=$P_HIGH_PING
-PROBE_AG_UP=$P_AG_UP
+PROBE_AG_OFF=$P_AG_OFF
 STATE
-        mv -f "${STATE_FILE}.tmp" "$STATE_FILE"
-        sleep 2
+            mv -f "${STATE_FILE}.tmp" "$STATE_FILE"
+            LAST_STATE_LINE="$NEW_LINE"
+        fi
+
+        P_CYCLE=$((P_CYCLE + 1))
+        if [ "$P_ONLINE" -eq 1 ]; then
+            sleep 10
+        else
+            sleep 3
+        fi
     done
 }
 
 # ----------------------------------------------------------------------
-# MAIN REAL-TIME LED RENDER LOOP (Zero network I/O - pure millisecond timing)
+# MAIN LED RENDER LOOP (5s idle sleep when steady; 1s rapid L1; 3s/1s L2)
 # ----------------------------------------------------------------------
-LAST_SIG=""
 RELOAD_CFG=1
-AG_ELAPSED=0
-L2_ACTIVE_KEY=""
-L2_PHASE="PAUSE"
-L2_REM_MS=0
 
 load_state_vars() {
     st="$1"
-    eval "${st}_color=\$(uci -q get jidu_led.${st}.color || echo off)"
-    eval "${st}_mode=\$(uci -q get jidu_led.${st}.mode || echo solid)"
-    eval "${st}_on=\$(uci -q get jidu_led.${st}.on_ms || echo 800)"
-    eval "${st}_off=\$(uci -q get jidu_led.${st}.off_ms || echo 800)"
+    eval "${st}_color=\$(uci -q get custom_led_configuration.${st}.color || echo off)"
+    eval "${st}_mode=\$(uci -q get custom_led_configuration.${st}.mode || echo solid)"
 }
 
 load_config() {
-    ENABLED=$(uci -q get jidu_led.settings.enabled || echo 1)
-    OVERHEAT_OVR=$(uci -q get jidu_led.settings.overheat_override || echo 1)
-    PING_EN1=$(uci -q get jidu_led.settings.ping_en1 || echo 1)
-    PING_T1=$(uci -q get jidu_led.settings.ping_target1 || echo "")
-    PING_EN2=$(uci -q get jidu_led.settings.ping_en2 || echo 1)
-    PING_T2=$(uci -q get jidu_led.settings.ping_target2 || echo "")
+    ENABLED=$(uci -q get custom_led_configuration.settings.enabled || echo 1)
+    OVERHEAT_OVR=$(uci -q get custom_led_configuration.settings.overheat_override || echo 1)
+    PING_EN1=$(uci -q get custom_led_configuration.settings.ping_en1 || echo 1)
+    PING_T1=$(uci -q get custom_led_configuration.settings.ping_target1 || echo "")
+    PING_EN2=$(uci -q get custom_led_configuration.settings.ping_en2 || echo 1)
+    PING_T2=$(uci -q get custom_led_configuration.settings.ping_target2 || echo "")
+
+    NIGHT_START=$(uci -q get custom_led_configuration.night.start_hour || echo 23)
+    NIGHT_END=$(uci -q get custom_led_configuration.night.end_hour || echo 6)
+    case "$NIGHT_START" in ''|*[!0-9]*) NIGHT_START=23 ;; esac
+    case "$NIGHT_END" in ''|*[!0-9]*) NIGHT_END=6 ;; esac
 
     PING_ACTIVE=0
     if { [ "$PING_EN1" = "1" ] && [ -n "$PING_T1" ] && [ "$PING_T1" != "0" ]; } || \
@@ -493,40 +584,21 @@ load_config() {
         load_state_vars "$st"
     done
 
-    LAST_SIG=""
-    L2_ACTIVE_KEY=""
-    L2_PHASE="PAUSE"
-    L2_REM_MS=0
+    LAST_HW_COL=""
     RELOAD_CFG=0
 }
 
 is_night_blackout() {
     [ "$night_color" = "on" ] || return 1
-    n_start="${night_mode:-23}"
-    n_end="${night_on:-6}"
-    case "$n_start" in ''|*[!0-9]*) n_start=23 ;; esac
-    case "$n_end" in ''|*[!0-9]*) n_end=6 ;; esac
-
     hr=$(date +%H | sed 's/^0//')
     [ -z "$hr" ] && hr=0
-
-    if [ "$n_start" -gt "$n_end" ]; then
-        [ "$hr" -ge "$n_start" ] || [ "$hr" -lt "$n_end" ]
-    elif [ "$n_start" -lt "$n_end" ]; then
-        [ "$hr" -ge "$n_start" ] && [ "$hr" -lt "$n_end" ]
+    if [ "$NIGHT_START" -gt "$NIGHT_END" ]; then
+        [ "$hr" -ge "$NIGHT_START" ] || [ "$hr" -lt "$NIGHT_END" ]
+    elif [ "$NIGHT_START" -lt "$NIGHT_END" ]; then
+        [ "$hr" -ge "$NIGHT_START" ] && [ "$hr" -lt "$NIGHT_END" ]
     else
         return 1
     fi
-}
-
-boot_signature() {
-    apply_color_solid "cyan"
-    sleep 0.25
-    apply_color_solid "violet"
-    sleep 0.25
-    apply_color_solid "green"
-    sleep 0.25
-    apply_color_solid "off"
 }
 
 echo "Waiting..." > "$PING1_FILE"
@@ -536,26 +608,29 @@ PROBE_ONLINE=0
 PROBE_BASE="unplugged"
 PROBE_OVH=0
 PROBE_HIGH_PING=0
-PROBE_AG_UP=0
+PROBE_AG_OFF=0
 INITSTATE
 
-boot_signature
+apply_color_solid "cyan"
+sleep 1
+apply_color_solid "violet"
+sleep 1
+apply_color_solid "green"
+sleep 1
+apply_color_solid "off"
+
 probe_worker &
 PROBE_PID=$!
 
-trap 'RELOAD_CFG=1' HUP
+trap 'RELOAD_CFG=1; kill -HUP $PROBE_PID 2>/dev/null || true' HUP
 trap 'kill $PROBE_PID 2>/dev/null || true; exit 0' TERM INT EXIT
 
 while true; do
     [ "$RELOAD_CFG" -eq 1 ] && load_config
 
     if [ "$ENABLED" != "1" ]; then
-        if [ "$LAST_SIG" != "DISABLED" ]; then
-            apply_color_solid "off"
-            LAST_SIG="DISABLED"
-            L2_ACTIVE_KEY=""
-        fi
-        sleep 1
+        apply_color_solid "off"
+        sleep 5
         continue
     fi
 
@@ -563,7 +638,7 @@ while true; do
     PROBE_BASE="unplugged"
     PROBE_OVH=0
     PROBE_HIGH_PING=0
-    PROBE_AG_UP=0
+    PROBE_AG_OFF=0
     [ -r "$STATE_FILE" ] && . "$STATE_FILE" 2>/dev/null || true
 
     NIGHT_OFF=0
@@ -575,8 +650,6 @@ while true; do
         BASE_STATE="night_blackout"
         BASE_COLOR="off"
         BASE_MODE="solid"
-        BASE_ON=800
-        BASE_OFF=800
     else
         if [ "$BASE_STATE" = "usb_online" ] && [ "$usb_online_color" = "off" ]; then
             BASE_STATE="lan_online"
@@ -585,169 +658,70 @@ while true; do
         fi
         eval "BASE_COLOR=\$${BASE_STATE}_color"
         eval "BASE_MODE=\$${BASE_STATE}_mode"
-        eval "BASE_ON=\$${BASE_STATE}_on"
-        eval "BASE_OFF=\$${BASE_STATE}_off"
     fi
 
-    # LAYER 2: Active Overlay Alerts
-    L2_LIST=""
-    L2_COUNT=0
+    # LAYER 2: Active Overlay Alerts (Solid overrides and Blink pulses)
+    L2_SOLID_COLOR=""
+    L2_BLINK_LIST=""
+    L2_BLINK_COUNT=0
 
     if [ "$PROBE_OVH" -eq 1 ] && [ "$overheat_color" != "off" ] && { [ "$OVERHEAT_OVR" = "1" ] || [ "$NIGHT_OFF" -eq 0 ]; }; then
-        L2_LIST="$L2_LIST overheat"
-        L2_COUNT=$((L2_COUNT + 1))
+        if [ "$overheat_mode" = "solid" ]; then
+            [ -z "$L2_SOLID_COLOR" ] && L2_SOLID_COLOR="$overheat_color"
+        else
+            L2_BLINK_LIST="$L2_BLINK_LIST overheat"
+            L2_BLINK_COUNT=$((L2_BLINK_COUNT + 1))
+        fi
     fi
 
     if [ "$PROBE_ONLINE" -eq 1 ] && [ "$NIGHT_OFF" -eq 0 ] && [ "$PING_ACTIVE" -eq 1 ] && [ "$PROBE_HIGH_PING" -eq 1 ] && [ "$high_ping_color" != "off" ]; then
-        L2_LIST="$L2_LIST high_ping"
-        L2_COUNT=$((L2_COUNT + 1))
-    fi
-
-    if [ "$PROBE_ONLINE" -eq 1 ] && [ "$NIGHT_OFF" -eq 0 ] && [ "$adguard_color" != "off" ]; then
-        AG_WAIT="${adguard_off:-9600}"
-        if [ "$AG_ELAPSED" -ge "$AG_WAIT" ]; then
-            if [ "$PROBE_AG_UP" -eq 1 ]; then
-                L2_LIST="$L2_LIST adguard"
-                L2_COUNT=$((L2_COUNT + 1))
-            else
-                AG_ELAPSED=0
-            fi
-        fi
-    else
-        AG_ELAPSED=0
-    fi
-
-    # RENDER: Layer 1, Single Layer 2 with Blackout Buffer, or Staggered Queue
-    if [ "$L2_COUNT" -eq 0 ]; then
-        if [ -n "$L2_ACTIVE_KEY" ]; then
-            blackout_buffer
-            L2_ACTIVE_KEY=""
-            L2_PHASE="PAUSE"
-            L2_REM_MS=0
-            LAST_SIG=""
-        fi
-
-        SIG="L1|${BASE_STATE}|${BASE_COLOR}|${BASE_MODE}|${BASE_ON}|${BASE_OFF}"
-        if [ "$BASE_COLOR" = "off" ] || [ "$BASE_MODE" = "solid" ]; then
-            if [ "$SIG" != "$LAST_SIG" ]; then
-                apply_color_solid "$BASE_COLOR"
-                LAST_SIG="$SIG"
-            fi
-            sleep 1
+        if [ "$high_ping_mode" = "solid" ]; then
+            [ -z "$L2_SOLID_COLOR" ] && L2_SOLID_COLOR="$high_ping_color"
         else
-            HW_OK=0
-            if [ "$SIG" != "$LAST_SIG" ]; then
-                case "$BASE_COLOR" in
-                    red)   try_hw_timer "$RED_DIR" "$BASE_ON" "$BASE_OFF" && HW_OK=1 ;;
-                    green) try_hw_timer "$GREEN_DIR" "$BASE_ON" "$BASE_OFF" && HW_OK=1 ;;
-                    blue)  try_hw_timer "$BLUE_DIR" "$BASE_ON" "$BASE_OFF" && HW_OK=1 ;;
-                esac
-                if [ "$HW_OK" -eq 1 ]; then
-                    LAST_SIG="HW|${SIG}"
-                else
-                    LAST_SIG="SW|${SIG}"
-                fi
-            else
-                case "$LAST_SIG" in
-                    HW\|*) HW_OK=1 ;;
-                esac
-            fi
-
-            if [ "$HW_OK" -eq 1 ]; then
-                sleep 1
-            else
-                run_sw_blink_window "$BASE_COLOR" "$BASE_ON" "$BASE_OFF" 1000
-            fi
+            L2_BLINK_LIST="$L2_BLINK_LIST high_ping"
+            L2_BLINK_COUNT=$((L2_BLINK_COUNT + 1))
         fi
-        [ "$PROBE_ONLINE" -eq 1 ] && [ "$adguard_color" != "off" ] && AG_ELAPSED=$((AG_ELAPSED + 1000))
+    fi
 
-    elif [ "$L2_COUNT" -eq 1 ]; then
-        for al in $L2_LIST; do
+    if [ "$NIGHT_OFF" -eq 0 ] && [ "$adguard_color" != "off" ] && [ "$PROBE_AG_OFF" -eq 1 ]; then
+        if [ "$adguard_mode" = "solid" ]; then
+            [ -z "$L2_SOLID_COLOR" ] && L2_SOLID_COLOR="$adguard_color"
+        else
+            L2_BLINK_LIST="$L2_BLINK_LIST adguard"
+            L2_BLINK_COUNT=$((L2_BLINK_COUNT + 1))
+        fi
+    fi
+
+    # RENDER:
+    # 1. Solid Layer 2 override wins steadily if configured as Solid
+    # 2. Blinking Layer 2 alerts pulse 1s every 3s over Layer 1 (staggered sequentially)
+    # 3. Layer 1 alone: Solid holds steady (5s idle sleep); Blink runs rapid 1s On / 1s Off
+    if [ -n "$L2_SOLID_COLOR" ]; then
+        apply_color_solid "$L2_SOLID_COLOR"
+        sleep 5
+    elif [ "$L2_BLINK_COUNT" -gt 0 ]; then
+        for al in $L2_BLINK_LIST; do
+            [ "$RELOAD_CFG" -eq 1 ] && break
             eval "AL_COLOR=\$${al}_color"
-            eval "AL_MODE=\$${al}_mode"
-            eval "AL_ON=\$${al}_on"
-            eval "AL_OFF=\$${al}_off"
-            KEY="${al}|${AL_COLOR}|${AL_MODE}|${AL_ON}|${AL_OFF}"
-
-            if [ "$al" = "adguard" ]; then
-                blackout_buffer
-                apply_color_solid "$AL_COLOR"
-                sleep "$(ms_to_sec "$AL_ON")"
-                blackout_buffer
-                apply_color_solid "$BASE_COLOR"
-                AG_ELAPSED=0
-                L2_ACTIVE_KEY=""
-                LAST_SIG=""
-                sleep 1
-            elif [ "$AL_MODE" = "solid" ]; then
-                if [ "$L2_ACTIVE_KEY" != "$KEY" ]; then
-                    blackout_buffer
-                    apply_color_solid "$AL_COLOR"
-                    L2_ACTIVE_KEY="$KEY"
-                    LAST_SIG="L2S|${KEY}"
-                fi
-                sleep 1
-                [ "$PROBE_ONLINE" -eq 1 ] && [ "$adguard_color" != "off" ] && AG_ELAPSED=$((AG_ELAPSED + 1000))
-            else
-                if [ "$L2_ACTIVE_KEY" != "$KEY" ] || [ "$L2_REM_MS" -le 0 ]; then
-                    if [ "$L2_ACTIVE_KEY" != "$KEY" ] || [ "$L2_PHASE" = "PAUSE" ]; then
-                        blackout_buffer
-                        apply_color_solid "$AL_COLOR"
-                        L2_ACTIVE_KEY="$KEY"
-                        L2_PHASE="FLASH"
-                        L2_REM_MS="$AL_ON"
-                    else
-                        blackout_buffer
-                        apply_color_solid "$BASE_COLOR"
-                        L2_PHASE="PAUSE"
-                        L2_REM_MS="$AL_OFF"
-                    fi
-                fi
-
-                if [ "$L2_PHASE" = "FLASH" ]; then
-                    apply_color_solid "$AL_COLOR"
-                else
-                    apply_color_solid "$BASE_COLOR"
-                fi
-                LAST_SIG="L2B|${KEY}|${L2_PHASE}"
-
-                STEP=$(min_ms "$L2_REM_MS" 1000)
-                sleep "$(ms_to_sec "$STEP")"
-                L2_REM_MS=$((L2_REM_MS - STEP))
-                [ "$PROBE_ONLINE" -eq 1 ] && [ "$adguard_color" != "off" ] && AG_ELAPSED=$((AG_ELAPSED + STEP))
-            fi
-        done
-
-    else
-        L2_ACTIVE_KEY="STAGGER"
-        LAST_SIG="STAGGER"
-        for al in $L2_LIST; do
-            eval "AL_COLOR=\$${al}_color"
-            eval "AL_MODE=\$${al}_mode"
-            eval "AL_ON=\$${al}_on"
-            FLASH_MS=$(min_ms "$AL_ON" 1500)
-            [ "$AL_MODE" = "solid" ] && FLASH_MS=800
-
-            blackout_buffer
+            render_base_for_sec "$BASE_COLOR" "$BASE_MODE" 3
+            [ "$RELOAD_CFG" -eq 1 ] && break
             apply_color_solid "$AL_COLOR"
-            sleep "$(ms_to_sec "$FLASH_MS")"
-            blackout_buffer
-            apply_color_solid "$BASE_COLOR"
-            sleep 1.5
-
-            if [ "$al" = "adguard" ]; then
-                AG_ELAPSED=0
-            elif [ "$PROBE_ONLINE" -eq 1 ] && [ "$adguard_color" != "off" ]; then
-                AG_ELAPSED=$((AG_ELAPSED + FLASH_MS + 1860))
-            fi
+            sleep 1
         done
+    else
+        if [ "$BASE_COLOR" = "off" ] || [ "$BASE_MODE" = "solid" ]; then
+            apply_color_solid "$BASE_COLOR"
+            sleep 5
+        else
+            render_base_for_sec "$BASE_COLOR" "$BASE_MODE" 4
+        fi
     fi
 done
 DAEMON
-chmod +x /usr/sbin/jidu-led
+chmod +x /usr/sbin/custom-led-configuration
 
-    echo "[4/6] Installing procd service /etc/init.d/jidu-led..."
-    cat << 'INIT' > /etc/init.d/jidu-led
+    echo "[4/6] Installing procd service /etc/init.d/custom-led-configuration..."
+    cat << 'INIT' > /etc/init.d/custom-led-configuration
 #!/bin/sh /etc/rc.common
 
 START=99
@@ -755,60 +729,60 @@ USE_PROCD=1
 
 start_service() {
     procd_open_instance
-    procd_set_param command /usr/sbin/jidu-led
+    procd_set_param command /usr/sbin/custom-led-configuration
     procd_set_param respawn 3600 5 0
     procd_close_instance
 }
 
 reload_service() {
-    restart
+    procd_send_signal custom-led-configuration '*' HUP
 }
 
 service_triggers() {
-    procd_add_reload_trigger "jidu_led"
+    procd_add_reload_trigger "custom_led_configuration"
 }
 INIT
-    chmod +x /etc/init.d/jidu-led
+    chmod +x /etc/init.d/custom-led-configuration
 
-    echo "[5/6] Installing LuCI web interface..."
+    echo "[5/6] Installing LuCI web interface (System -> Custom LED Configuration)..."
     mkdir -p /www/luci-static/resources/view/system /usr/share/luci/menu.d /usr/share/rpcd/acl.d
 
-    cat << 'MENU' > /usr/share/luci/menu.d/luci-app-jidu-led.json
+    cat << 'MENU' > /usr/share/luci/menu.d/luci-app-custom-led-configuration.json
 {
-    "admin/system/jidu_led": {
-        "title": "JIDU LED Control",
+    "admin/system/custom_led_configuration": {
+        "title": "Custom LED Configuration",
         "order": 65,
         "action": {
             "type": "view",
-            "path": "system/jidu_led"
+            "path": "system/custom_led_configuration"
         },
         "depends": {
-            "acl": [ "luci-app-jidu-led" ],
-            "uci": { "jidu_led": true }
+            "acl": [ "luci-app-custom-led-configuration" ],
+            "uci": { "custom_led_configuration": true }
         }
     }
 }
 MENU
 
-    cat << 'ACL' > /usr/share/rpcd/acl.d/luci-app-jidu-led.json
+    cat << 'ACL' > /usr/share/rpcd/acl.d/luci-app-custom-led-configuration.json
 {
-    "luci-app-jidu-led": {
-        "description": "Grant UCI and live ping readout access to JIDU LED Control (AlphaBeastInd/JIDU_LED_CONTROL)",
+    "luci-app-custom-led-configuration": {
+        "description": "Grant UCI and live ping readout access to Custom LED Configuration (AlphaBeastInd/JIDU_LED_CONTROL)",
         "read": {
-            "uci": [ "jidu_led" ],
+            "uci": [ "custom_led_configuration" ],
             "file": {
-                "/tmp/jidu_led_ping1": [ "read" ],
-                "/tmp/jidu_led_ping2": [ "read" ]
+                "/tmp/custom_led_ping1": [ "read" ],
+                "/tmp/custom_led_ping2": [ "read" ]
             }
         },
         "write": {
-            "uci": [ "jidu_led" ]
+            "uci": [ "custom_led_configuration" ]
         }
     }
 }
 ACL
 
-    cat << 'VIEW' > /www/luci-static/resources/view/system/jidu_led.js
+    cat << 'VIEW' > /www/luci-static/resources/view/system/custom_led_configuration.js
 'use strict';
 'require view';
 'require form';
@@ -817,7 +791,7 @@ ACL
 'require poll';
 
 /*
- * JIDU LED Control - LuCI Web Interface
+ * Custom LED Configuration - LuCI Web Interface
  * Author: AlphaBeastInd (https://github.com/AlphaBeastInd/JIDU_LED_CONTROL)
  * Credits: u/dapotatopapi & RandomDelta6
  */
@@ -825,15 +799,15 @@ ACL
 var REPO_URL = 'https://github.com/AlphaBeastInd/JIDU_LED_CONTROL';
 
 var STATE_META = {
-    overheat:    { title: 'Overheating',      hint: 'Overlay alert when router temperature exceeds limit' },
+    overheat:    { title: 'Overheating',      hint: 'Layer 2 alert when router temperature exceeds limit' },
     night:       { title: 'Night Mode',       hint: 'Scheduled sleeping hours blackout' },
-    unplugged:   { title: 'Unplugged',        hint: 'Base state when WAN and LAN cables are disconnected' },
-    no_internet: { title: 'No Internet',      hint: 'Base state when cable is connected without internet' },
-    high_ping:   { title: 'High Ping',        hint: 'Overlay alert when enabled server latency exceeds limit' },
-    vpn_online:  { title: 'Online via VPN',   hint: 'Base state when online with Tailscale or WireGuard' },
-    lan_online:  { title: 'WAN / LAN Online', hint: 'Base state when online via WAN or LAN cable' },
-    usb_online:  { title: 'Online via USB',   hint: 'Base state when online via tethered USB device' },
-    adguard:     { title: 'AdGuard',          hint: 'Periodic overlay pulse while AdGuard Home runs' }
+    unplugged:   { title: 'Unplugged',        hint: 'Layer 1 base when WAN and LAN cables are disconnected' },
+    no_internet: { title: 'No Internet',      hint: 'Layer 1 base when cable is connected without internet (rapid 1s blink)' },
+    high_ping:   { title: 'High Ping',        hint: 'Layer 2 alert when enabled server latency exceeds limit' },
+    vpn_online:  { title: 'Online via VPN',   hint: 'Layer 1 base when online with Tailscale or WireGuard' },
+    lan_online:  { title: 'WAN / LAN Online', hint: 'Layer 1 base when online via WAN or LAN Ethernet cable' },
+    usb_online:  { title: 'Online via USB',   hint: 'Layer 1 base when online via tethered USB device' },
+    adguard:     { title: 'AdGuard Off',      hint: 'Layer 2 alert when AdGuard Home stops running (checked every 30 min)' }
 };
 
 var COLOR_KEYS = ['off', 'red', 'green', 'blue', 'yellow', 'cyan', 'violet', 'white'];
@@ -871,14 +845,11 @@ var HOUR_VALS = [];
     }
 })();
 
-function wrapInlineLabel(prefix, el, suffix) {
-    var parts = [
+function wrapInlineLabel(prefix, el) {
+    return E('div', { 'style': 'display:inline-flex;align-items:center;gap:4px;' }, [
         E('span', { 'style': 'font-size:11px;opacity:0.75;white-space:nowrap;' }, prefix),
         el
-    ];
-    if (suffix)
-        parts.push(E('span', { 'style': 'font-size:11px;opacity:0.75;white-space:nowrap;' }, suffix));
-    return E('div', { 'style': 'display:inline-flex;align-items:center;gap:4px;' }, parts);
+    ]);
 }
 
 function syncConflicts(root) {
@@ -970,11 +941,11 @@ function syncConflicts(root) {
 
 function updatePingBadges() {
     Promise.all([
-        fs.read('/tmp/jidu_led_ping1').catch(function() { return ''; }),
-        fs.read('/tmp/jidu_led_ping2').catch(function() { return ''; })
+        fs.read('/tmp/custom_led_ping1').catch(function() { return ''; }),
+        fs.read('/tmp/custom_led_ping2').catch(function() { return ''; })
     ]).then(function(res) {
-        var b1 = document.getElementById('jidu-ping-badge-1');
-        var b2 = document.getElementById('jidu-ping-badge-2');
+        var b1 = document.getElementById('custom-led-ping-badge-1');
+        var b2 = document.getElementById('custom-led-ping-badge-2');
         var t1 = (res[0] || '').trim() || 'Waiting...';
         var t2 = (res[1] || '').trim() || 'Waiting...';
         if (b1) b1.textContent = 'Last Ping: ' + t1;
@@ -985,19 +956,19 @@ function updatePingBadges() {
 return view.extend({
     load: function() {
         return Promise.all([
-            uci.load('jidu_led'),
-            fs.read('/tmp/jidu_led_ping1').catch(function() { return 'Waiting...'; }),
-            fs.read('/tmp/jidu_led_ping2').catch(function() { return 'Waiting...'; })
+            uci.load('custom_led_configuration'),
+            fs.read('/tmp/custom_led_ping1').catch(function() { return 'Waiting...'; }),
+            fs.read('/tmp/custom_led_ping2').catch(function() { return 'Waiting...'; })
         ]);
     },
 
     render: function(data) {
         var initPing1 = (data[1] || '').trim() || 'Waiting...';
         var initPing2 = (data[2] || '').trim() || 'Waiting...';
-        var m, s, o;
+        var m, s, o, i;
 
-        m = new form.Map('jidu_led', _('JIDU LED Control'),
-            _('Customize router status light colors, real-time blink patterns, server latency checks, and night schedule. Conflicting color and mode combinations are grayed out automatically.'));
+        m = new form.Map('custom_led_configuration', _('Custom LED Configuration'),
+            _('Customize router status light colors, Solid/Blink modes, server latency checks, and night schedule. Conflicting color and mode combinations are grayed out automatically.'));
 
         s = m.section(form.NamedSection, 'settings', 'global', _('General Settings'));
         s.addremove = false;
@@ -1032,7 +1003,7 @@ return view.extend({
         srv1.renderWidget = function(section_id, option_index, cfgvalue) {
             var widget = form.Value.prototype.renderWidget.apply(this, arguments);
             var badge = E('span', {
-                'id': 'jidu-ping-badge-1',
+                'id': 'custom-led-ping-badge-1',
                 'style': 'display:inline-block;padding:4px 10px;border-radius:4px;border:1px solid rgba(128,128,128,0.35);background:rgba(128,128,128,0.12);font-size:12px;font-weight:600;white-space:nowrap;'
             }, 'Last Ping: ' + initPing1);
             return E('div', {
@@ -1052,7 +1023,7 @@ return view.extend({
         srv2.renderWidget = function(section_id, option_index, cfgvalue) {
             var widget = form.Value.prototype.renderWidget.apply(this, arguments);
             var badge = E('span', {
-                'id': 'jidu-ping-badge-2',
+                'id': 'custom-led-ping-badge-2',
                 'style': 'display:inline-block;padding:4px 10px;border-radius:4px;border:1px solid rgba(128,128,128,0.35);background:rgba(128,128,128,0.12);font-size:12px;font-weight:600;white-space:nowrap;'
             }, 'Last Ping: ' + initPing2);
             return E('div', {
@@ -1061,7 +1032,7 @@ return view.extend({
         };
 
         s = m.section(form.TableSection, 'state', _('Status Lights'),
-            _('Layer 1 states set your base connection color. Layer 2 alerts turn off Layer 1 briefly before and after each flash so alerts stay crisp and readable.'));
+            _('Layer 1 states set your base connection color (rapid 1s blink when set to Blink). Layer 2 alerts pulse for 1s every 3s over your active Layer 1 color.'));
         s.anonymous = false;
         s.addremove = false;
         s.sortable = false;
@@ -1098,51 +1069,30 @@ return view.extend({
             if (section_id === 'night') {
                 this.keylist = HOUR_KEYS;
                 this.vallist = HOUR_VALS;
+                cfgvalue = uci.get('custom_led_configuration', 'night', 'start_hour') || '23';
             }
-            var el = form.ListValue.prototype.renderWidget.apply(this, arguments);
+            var el = form.ListValue.prototype.renderWidget.call(this, section_id, option_index, cfgvalue);
             this.keylist = origK;
             this.vallist = origV;
             return (section_id === 'night') ? wrapInlineLabel(_('Start:'), el) : el;
         };
-
-        var onOpt = s.option(form.Value, 'on_ms', _('Flash / End'));
-        onOpt.default = '800';
-        onOpt.depends({ color: 'on' });
-        ACTIVE_COLORS.forEach(function(c) {
-            onOpt.depends({ color: c, mode: 'blink' });
-        });
-        onOpt.transformChoices = form.ListValue.prototype.transformChoices;
-        onOpt.renderWidget = function(section_id, option_index, cfgvalue) {
+        modeOpt.write = function(section_id, formvalue) {
             if (section_id === 'night') {
-                this.keylist = HOUR_KEYS;
-                this.vallist = HOUR_VALS;
-                var elNight = form.ListValue.prototype.renderWidget.apply(this, arguments);
-                delete this.keylist;
-                delete this.vallist;
-                return wrapInlineLabel(_('End:'), elNight);
+                uci.set('custom_led_configuration', 'night', 'start_hour', formvalue);
+                uci.unset('custom_led_configuration', 'night', 'mode');
+            } else {
+                uci.set('custom_led_configuration', section_id, 'mode', formvalue);
             }
-            var elBlink = form.Value.prototype.renderWidget.apply(this, arguments);
-            return wrapInlineLabel(_('Flash:'), elBlink, 'ms');
-        };
-        onOpt.validate = function(section_id, value) {
-            var n = Number(value);
-            if (section_id === 'night')
-                return (Number.isInteger(n) && n >= 0 && n <= 23) ? true : _('Select a valid hour');
-            return (Number.isInteger(n) && n >= 50 && n <= 60000) ? true : _('Must be 50 to 60000 ms');
         };
 
-        var offOpt = s.option(form.Value, 'off_ms', _('Pause'));
-        offOpt.default = '800';
-        ACTIVE_COLORS.forEach(function(c) {
-            offOpt.depends({ color: c, mode: 'blink' });
-        });
-        offOpt.renderWidget = function(section_id, option_index, cfgvalue) {
-            var elPause = form.Value.prototype.renderWidget.apply(this, arguments);
-            return wrapInlineLabel(_('Pause:'), elPause, 'ms');
-        };
-        offOpt.validate = function(section_id, value) {
-            var n = Number(value);
-            return (Number.isInteger(n) && n >= 50 && n <= 60000) ? true : _('Must be 50 to 60000 ms');
+        var endOpt = s.option(form.ListValue, 'end_hour', _('End'));
+        for (i = 0; i < HOUR_KEYS.length; i++)
+            endOpt.value(HOUR_KEYS[i], HOUR_VALS[i]);
+        endOpt.default = '6';
+        endOpt.depends('color', 'on');
+        endOpt.renderWidget = function(section_id, option_index, cfgvalue) {
+            var el = form.ListValue.prototype.renderWidget.apply(this, arguments);
+            return wrapInlineLabel(_('End:'), el);
         };
 
         return m.render().then(function(node) {
@@ -1151,13 +1101,13 @@ return view.extend({
                 setTimeout(function() { syncConflicts(node); }, 0);
             });
 
-            poll.add(updatePingBadges, 3);
+            poll.add(updatePingBadges, 5);
 
             var footer = E('div', {
-                'class': 'alphabeastind-jidu-footer',
+                'class': 'alphabeastind-custom-led-footer',
                 'style': 'margin-top:16px;padding:10px 12px;border-top:1px solid rgba(128,128,128,0.25);font-size:12px;opacity:0.8;'
             }, [
-                'JIDU LED Control by ',
+                'Custom LED Configuration by ',
                 E('a', { 'href': REPO_URL, 'target': '_blank', 'rel': 'noopener' }, 'AlphaBeastInd'),
                 ' | Inspired by ',
                 E('a', { 'href': 'https://www.reddit.com/user/dapotatopapi/', 'target': '_blank', 'rel': 'noopener' }, 'u/dapotatopapi'),
@@ -1171,48 +1121,55 @@ return view.extend({
 });
 VIEW
 
-    echo "[6/6] Enabling sysupgrade snapshot persistence and starting service..."
+    echo "[6/6] Saving local CLI manager, enabling sysupgrade persistence, and starting service..."
+    if [ -f "$SELF_PATH" ] && [ "$SELF_PATH" != "/usr/bin/custom_led_configuration.sh" ]; then
+        cp -f "$SELF_PATH" /usr/bin/custom_led_configuration.sh
+        chmod +x /usr/bin/custom_led_configuration.sh
+    fi
+
     touch /etc/sysupgrade.conf
     for path in \
-        /usr/sbin/jidu-led \
-        /etc/init.d/jidu-led \
-        /etc/config/jidu_led \
-        /www/luci-static/resources/view/system/jidu_led.js \
-        /usr/share/luci/menu.d/luci-app-jidu-led.json \
-        /usr/share/rpcd/acl.d/luci-app-jidu-led.json
+        /usr/bin/custom_led_configuration.sh \
+        /usr/sbin/custom-led-configuration \
+        /etc/init.d/custom-led-configuration \
+        /etc/config/custom_led_configuration \
+        /www/luci-static/resources/view/system/custom_led_configuration.js \
+        /usr/share/luci/menu.d/luci-app-custom-led-configuration.json \
+        /usr/share/rpcd/acl.d/luci-app-custom-led-configuration.json
     do
         grep -Fxq "$path" /etc/sysupgrade.conf || echo "$path" >> /etc/sysupgrade.conf
     done
 
     touch /etc/rc.local
-    sed -i '/# BEGIN JIDU_LED/,/# END JIDU_LED/d' /etc/rc.local
+    sed -i '/# BEGIN CUSTOM_LED_CONFIGURATION/,/# END CUSTOM_LED_CONFIGURATION/d' /etc/rc.local
     if grep -q '^exit 0' /etc/rc.local; then
         sed -i '/^exit 0/i \
-# BEGIN JIDU_LED\
-if [ -x /etc/init.d/jidu-led ] && ! /etc/init.d/jidu-led enabled 2>/dev/null; then\
-    /etc/init.d/jidu-led enable\
-    /etc/init.d/jidu-led start\
+# BEGIN CUSTOM_LED_CONFIGURATION\
+if [ -x /etc/init.d/custom-led-configuration ] && ! /etc/init.d/custom-led-configuration enabled 2>/dev/null; then\
+    /etc/init.d/custom-led-configuration enable\
+    /etc/init.d/custom-led-configuration start\
 fi\
-# END JIDU_LED' /etc/rc.local
+# END CUSTOM_LED_CONFIGURATION' /etc/rc.local
     else
         cat << 'RCL' >> /etc/rc.local
-# BEGIN JIDU_LED
-if [ -x /etc/init.d/jidu-led ] && ! /etc/init.d/jidu-led enabled 2>/dev/null; then
-    /etc/init.d/jidu-led enable
-    /etc/init.d/jidu-led start
+# BEGIN CUSTOM_LED_CONFIGURATION
+if [ -x /etc/init.d/custom-led-configuration ] && ! /etc/init.d/custom-led-configuration enabled 2>/dev/null; then
+    /etc/init.d/custom-led-configuration enable
+    /etc/init.d/custom-led-configuration start
 fi
-# END JIDU_LED
+# END CUSTOM_LED_CONFIGURATION
 RCL
     fi
 
-    /etc/init.d/jidu-led enable
-    /etc/init.d/jidu-led restart
+    /etc/init.d/custom-led-configuration enable
+    /etc/init.d/custom-led-configuration restart
     rm -rf /tmp/luci-indexcache /tmp/luci-modulecache
     /etc/init.d/rpcd restart 2>/dev/null || true
 
     echo "================================================================"
     echo "  Installation Complete!"
-    echo "  Open LuCI -> System -> JIDU LED Control"
+    echo "  Open LuCI -> System -> Custom LED Configuration"
+    echo "  Local SSH Manager: custom_led_configuration.sh"
     echo "  GitHub: https://github.com/AlphaBeastInd/JIDU_LED_CONTROL"
     echo "================================================================"
 }
@@ -1239,4 +1196,4 @@ case "$CHOICE" in
         ;;
 esac
 EOF
-sh /tmp/jidu-led.sh && rm -f /tmp/jidu-led.sh
+sh /tmp/custom_led_configuration.sh && rm -f /tmp/custom_led_configuration.sh
