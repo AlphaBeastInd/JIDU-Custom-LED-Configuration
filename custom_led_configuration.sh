@@ -10,7 +10,7 @@ cat << 'EOF' > /tmp/custom_led_configuration.sh
 # ==============================================================================
 set -e
 
-SIG_ID="alphabeastind_custom_led_v3"
+SIG_ID="alphabeastind_custom_led_v4"
 SELF_PATH="$0"
 
 print_banner() {
@@ -91,12 +91,19 @@ do_uninstall() {
 }
 
 do_install() {
-    echo "[1/6] Stopping any running custom-led-configuration instance..."
+    echo "[1/6] Stopping any running instance and clearing conflicting stock LED triggers..."
     if [ -x /etc/init.d/custom-led-configuration ]; then
         /etc/init.d/custom-led-configuration stop 2>/dev/null || true
     fi
     killall -9 custom-led-configuration 2>/dev/null || true
     rm -f /tmp/custom_led_state /tmp/custom_led_state.tmp
+
+    while uci -q show system | grep -Eq "\.sysfs='?(red:status|green:status|blue:status)'?"; do
+        cfg=$(uci -q show system | grep -E "\.sysfs='?(red:status|green:status|blue:status)'?" | head -n 1 | cut -d. -f2)
+        [ -n "$cfg" ] && uci delete "system.$cfg" 2>/dev/null || break
+    done
+    uci commit system 2>/dev/null || true
+    /etc/init.d/led reload 2>/dev/null || true
 
     echo "[2/6] Configuring /etc/config/custom_led_configuration..."
     if [ ! -f /etc/config/custom_led_configuration ]; then
@@ -104,13 +111,13 @@ do_install() {
 config global 'settings'
     option enabled '1'
     option overheat_override '1'
-    option overheat_temp '80'
-    option ping_limit '95'
-    option ping_en1 '1'
+    option overheat_temp '60'
+    option ping_limit '50'
+    option ping_en1 '0'
     option ping_target1 '165.21.83.88'
-    option ping_en2 '1'
+    option ping_en2 '0'
     option ping_target2 '119.73.128.1'
-    option signature 'alphabeastind_custom_led_v3'
+    option signature 'alphabeastind_custom_led_v4'
 
 config state 'overheat'
     option color 'violet'
@@ -261,11 +268,11 @@ probe_worker() {
 
     p_load_config() {
         P_EN=$(uci -q get custom_led_configuration.settings.enabled || echo 1)
-        P_OVH_TEMP=$(uci -q get custom_led_configuration.settings.overheat_temp || echo 80)
-        P_PING_LIM=$(uci -q get custom_led_configuration.settings.ping_limit || echo 95)
-        P_EN1=$(uci -q get custom_led_configuration.settings.ping_en1 || echo 1)
+        P_OVH_TEMP=$(uci -q get custom_led_configuration.settings.overheat_temp || echo 60)
+        P_PING_LIM=$(uci -q get custom_led_configuration.settings.ping_limit || echo 50)
+        P_EN1=$(uci -q get custom_led_configuration.settings.ping_en1 || echo 0)
         P_T1=$(uci -q get custom_led_configuration.settings.ping_target1 || echo "")
-        P_EN2=$(uci -q get custom_led_configuration.settings.ping_en2 || echo 1)
+        P_EN2=$(uci -q get custom_led_configuration.settings.ping_en2 || echo 0)
         P_T2=$(uci -q get custom_led_configuration.settings.ping_target2 || echo "")
         P_AG_COL=$(uci -q get custom_led_configuration.adguard.color || echo off)
         P_WAN_IF=$(uci -q get network.wan.device || uci -q get network.wan.ifname || echo "")
@@ -476,9 +483,9 @@ load_state_vars() {
 load_config() {
     ENABLED=$(uci -q get custom_led_configuration.settings.enabled || echo 1)
     OVERHEAT_OVR=$(uci -q get custom_led_configuration.settings.overheat_override || echo 1)
-    PING_EN1=$(uci -q get custom_led_configuration.settings.ping_en1 || echo 1)
+    PING_EN1=$(uci -q get custom_led_configuration.settings.ping_en1 || echo 0)
     PING_T1=$(uci -q get custom_led_configuration.settings.ping_target1 || echo "")
-    PING_EN2=$(uci -q get custom_led_configuration.settings.ping_en2 || echo 1)
+    PING_EN2=$(uci -q get custom_led_configuration.settings.ping_en2 || echo 0)
     PING_T2=$(uci -q get custom_led_configuration.settings.ping_target2 || echo "")
 
     NIGHT_START=$(uci -q get custom_led_configuration.night.start_hour || echo 23)
@@ -663,7 +670,7 @@ INIT
 {
     "admin/system/custom_led_configuration": {
         "title": "Custom LED Configuration",
-        "order": 65,
+        "order": 59,
         "action": {
             "type": "view",
             "path": "system/custom_led_configuration"
@@ -671,6 +678,13 @@ INIT
         "depends": {
             "acl": [ "luci-app-custom-led-configuration" ],
             "uci": { "custom_led_configuration": true }
+        }
+    },
+    "admin/system/leds": {
+        "depends": {
+            "fs": {
+                "/tmp/.hide_stock_led_menu": "file"
+            }
         }
     }
 }
@@ -711,15 +725,15 @@ ACL
 var REPO_URL = 'https://github.com/AlphaBeastInd/JIDU_LED_CONTROL';
 
 var STATE_META = {
-    overheat:    { title: 'Overheating',      hint: 'Layer 2 alert when router temperature exceeds limit' },
-    night:       { title: 'Night Mode',       hint: 'Scheduled sleeping hours blackout' },
-    unplugged:   { title: 'Unplugged',        hint: 'Layer 1 base when WAN and LAN cables are disconnected' },
-    no_internet: { title: 'No Internet',      hint: 'Layer 1 base when cable is connected without internet (rapid 1s blink)' },
-    high_ping:   { title: 'High Ping',        hint: 'Layer 2 alert when enabled server latency exceeds limit' },
-    vpn_online:  { title: 'Online via VPN',   hint: 'Layer 1 base when online with Tailscale or WireGuard' },
-    lan_online:  { title: 'WAN / LAN Online', hint: 'Layer 1 base when online via WAN or LAN Ethernet cable' },
-    usb_online:  { title: 'Online via USB',   hint: 'Layer 1 base when online via tethered USB device' },
-    adguard:     { title: 'AdGuard Off',      hint: 'Layer 2 alert when AdGuard Home stops running (checked every 30 min)' }
+    overheat:    { title: 'Overheating',                          hint: 'Layer 2 alert when router temperature exceeds limit' },
+    night:       { title: 'Night Mode',                           hint: 'Scheduled sleeping hours blackout' },
+    unplugged:   { title: 'Unplugged',                            hint: 'Layer 1 base when WAN and LAN cables are disconnected' },
+    no_internet: { title: 'No Internet',                          hint: 'Layer 1 base when cable is connected without internet (rapid 1s blink)' },
+    high_ping:   { title: 'High Ping',                            hint: 'Layer 2 alert when enabled server latency exceeds limit' },
+    vpn_online:  { title: 'Connected via Tailscale / WireGuard',  hint: 'Layer 1 base when online via WAN/LAN with Tailscale or WireGuard' },
+    lan_online:  { title: 'WAN / LAN Online',                     hint: 'Layer 1 base when online via WAN or LAN Ethernet cable' },
+    usb_online:  { title: 'Online via USB',                       hint: 'Layer 1 base when online via tethered USB device' },
+    adguard:     { title: 'AdGuard Off',                          hint: 'Layer 2 alert when AdGuard Home stops running (checked every 30 min)' }
 };
 
 var COLOR_KEYS = ['off', 'red', 'green', 'blue', 'yellow', 'cyan', 'violet', 'white'];
@@ -879,8 +893,17 @@ return view.extend({
         var initPing2 = (data[2] || '').trim() || 'Waiting...';
         var m, s, o, i;
 
-        m = new form.Map('custom_led_configuration', _('Custom LED Configuration'),
-            _('Customize router status light colors, Solid/Blink modes, server latency checks, and night schedule. Conflicting color and mode combinations are grayed out automatically.'));
+        m = new form.Map('custom_led_configuration', _('Custom LED Configuration'), [
+            E('div', { 'style': 'margin-bottom:6px;font-weight:500;' }, [
+                'Custom LED Configuration by ',
+                E('a', { 'href': REPO_URL, 'target': '_blank', 'rel': 'noopener' }, 'AlphaBeastInd'),
+                ' | Inspired by ',
+                E('a', { 'href': 'https://www.reddit.com/user/dapotatopapi/', 'target': '_blank', 'rel': 'noopener' }, 'u/dapotatopapi'),
+                ' & ',
+                E('a', { 'href': 'https://github.com/RandomDelta6/Jio-Router-LED-Configuration', 'target': '_blank', 'rel': 'noopener' }, 'RandomDelta6')
+            ]),
+            E('div', {}, _('Customize router status light colors, Solid/Blink modes, server latency checks, and night schedule. Conflicting color and mode combinations are grayed out automatically.'))
+        ]);
 
         s = m.section(form.NamedSection, 'settings', 'global', _('General Settings'));
         s.addremove = false;
@@ -896,15 +919,16 @@ return view.extend({
         o = s.option(form.Value, 'overheat_temp', _('Overheat Limit (C)'),
             _('Trigger Overheating alert when temperature reaches this level.'));
         o.datatype = 'range(40,110)';
-        o.default = '80';
+        o.default = '60';
 
         o = s.option(form.Value, 'ping_limit', _('Max Gaming Ping (ms)'),
             _('Trigger High Ping warning when latency exceeds this speed. Turning off both servers below automatically disables High Ping.'));
         o.datatype = 'range(20,500)';
-        o.default = '95';
+        o.default = '50';
 
         o = s.option(form.Flag, 'ping_en1', _('Primary Server Check'),
             _('Enable or disable latency checks on Primary Server.'));
+        o.default = '0';
         o.rmempty = false;
 
         var srv1 = s.option(form.Value, 'ping_target1', _('Primary Server'),
@@ -925,6 +949,7 @@ return view.extend({
 
         o = s.option(form.Flag, 'ping_en2', _('Backup Server Check'),
             _('Enable or disable latency checks on Backup Server.'));
+        o.default = '0';
         o.rmempty = false;
 
         var srv2 = s.option(form.Value, 'ping_target2', _('Backup Server'),
@@ -1014,19 +1039,6 @@ return view.extend({
             });
 
             poll.add(updatePingBadges, 5);
-
-            var footer = E('div', {
-                'class': 'alphabeastind-custom-led-footer',
-                'style': 'margin-top:16px;padding:10px 12px;border-top:1px solid rgba(128,128,128,0.25);font-size:12px;opacity:0.8;'
-            }, [
-                'Custom LED Configuration by ',
-                E('a', { 'href': REPO_URL, 'target': '_blank', 'rel': 'noopener' }, 'AlphaBeastInd'),
-                ' | Inspired by ',
-                E('a', { 'href': 'https://www.reddit.com/user/dapotatopapi/', 'target': '_blank', 'rel': 'noopener' }, 'u/dapotatopapi'),
-                ' & ',
-                E('a', { 'href': 'https://github.com/RandomDelta6/Jio-Router-LED-Configuration', 'target': '_blank', 'rel': 'noopener' }, 'RandomDelta6')
-            ]);
-            node.appendChild(footer);
             return node;
         });
     }
